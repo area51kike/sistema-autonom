@@ -19,7 +19,6 @@
           <q-icon name="mdi-bee-flower" size="50px" class="q-ml-sm" />
         </q-toolbar-title>
 
-
         <div class="q-mr-md gt-xs" style="font-size: 16px">
           <q-icon name="mdi-account-circle" size="30px" class="q-ml-sm" />
           {{ sesion.perfil?.email }}
@@ -53,7 +52,9 @@
           :to="m.to"
           :exact="m.exact"
         >
-          <q-item-section avatar><q-icon :name="m.icono" size="30px"/></q-item-section>
+          <q-item-section avatar
+            ><q-icon :name="m.icono" size="30px"
+          /></q-item-section>
           <q-item-section>
             <q-item-label>{{ m.titulo }}</q-item-label>
             <q-item-label v-if="m.detalle" caption>{{
@@ -91,6 +92,12 @@ const modulos = [
     icono: "mdi-book-open",
     titulo: "Libro Diario",
     detalle: "Asientos de partida doble",
+  },
+  {
+    to: "/mayor",
+    icono: "mdi-book-account",
+    titulo: "Libro Mayor",
+    detalle: "Movimientos y saldos por cuenta",
   },
   {
     to: "/reportes",

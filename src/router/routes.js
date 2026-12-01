@@ -15,6 +15,7 @@ const routes = [
       },
       { path: 'catalogo', component: () => import('@/pages/CatalogoPage.vue') },
       { path: 'asientos', component: () => import('@/pages/AsientosPage.vue') },
+      { path: 'mayor', component: () => import('@/pages/LibroMayorPage.vue') },
       { path: 'reportes', component: () => import('@/pages/ReportesPage.vue') },
       { path: 'costos', component: () => import('@/pages/CostosPage.vue') },
       {
