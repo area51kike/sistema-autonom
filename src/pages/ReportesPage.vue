@@ -44,7 +44,7 @@
       <q-tab name="resultados" label="Estado de resultados" no-caps />
       <q-tab name="balance" label="Balance general" no-caps />
       <q-tab name="ajustada" label="Hoja de trabajo" no-caps />
-      <q-tab name="mayor" label="Libro mayor" no-caps />
+     
     </q-tabs>
     <q-separator />
 
