@@ -333,7 +333,7 @@
       </q-tab-panel>
 
       <!-- Aquí estaba el LIBRO MAYOR -->
-
+    </q-tab-panels>
   </q-page>
 </template>
 
