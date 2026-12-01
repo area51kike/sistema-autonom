@@ -332,66 +332,8 @@
         </q-banner>
       </q-tab-panel>
 
-      <!-- LIBRO MAYOR -->
-      <q-tab-panel name="mayor" class="q-pa-none q-pt-md">
-        <q-select
-          v-model="cuentaSel"
-          :options="opcionesFiltradas"
-          label="Cuenta"
-          outlined
-          dense
-          use-input
-          input-debounce="0"
-          @filter="filtrarCuentas"
-          class="q-mb-md"
-          style="max-width: 480px"
-        />
+      <!-- Aquí estaba el LIBRO MAYOR -->
 
-        <q-markup-table v-if="cuentaSel" flat bordered dense>
-          <thead>
-            <tr>
-              <th class="text-left">Fecha</th>
-              <th class="text-left">Asiento</th>
-              <th class="text-left">Concepto</th>
-              <th class="text-right">Debe</th>
-              <th class="text-right">Haber</th>
-              <th class="text-right">Saldo</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr class="bg-grey-2 text-weight-bold">
-              <td colspan="5" class="text-right">Saldo inicial</td>
-              <td class="text-right">{{ money(saldoInicial) }}</td>
-            </tr>
-            <tr v-for="(m, i) in mayor.filas" :key="i">
-              <td class="text-left">{{ m.fecha }}</td>
-              <td class="text-left">#{{ m.numero }}</td>
-              <td class="text-left">{{ m.concepto }}</td>
-              <td class="text-right">{{ m.debe ? fmt(m.debe) : "" }}</td>
-              <td class="text-right">{{ m.haber ? fmt(m.haber) : "" }}</td>
-              <td class="text-right">{{ money(m.saldo) }}</td>
-            </tr>
-            <tr v-if="!mayor.filas.length">
-              <td colspan="6" class="text-center text-grey-6">
-                Sin movimientos en el periodo
-              </td>
-            </tr>
-          </tbody>
-          <tfoot>
-            <tr class="text-weight-bold bg-grey-2">
-              <td colspan="3" class="text-right">TOTALES</td>
-              <td class="text-right">{{ fmt(mayor.totDebe) }}</td>
-              <td class="text-right">{{ fmt(mayor.totHaber) }}</td>
-              <td class="text-right">{{ money(mayor.saldoFinal) }}</td>
-            </tr>
-          </tfoot>
-        </q-markup-table>
-
-        <div v-else class="text-grey-6">
-          Seleccione una cuenta para ver su mayor.
-        </div>
-      </q-tab-panel>
-    </q-tab-panels>
   </q-page>
 </template>
 
