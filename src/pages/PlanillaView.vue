@@ -78,7 +78,8 @@
                   :key="d.id_deuda"
                   class="text-caption"
                 >
-                  • {{ d.concepto || "Sin concepto" }}: {{ money(d.saldo) }}
+                  • {{ d.institucion ? d.institucion + " – " : ""
+                  }}{{ d.concepto || "Sin concepto" }}: {{ money(d.saldo) }}
                 </div>
               </q-banner>
               <q-select
@@ -124,14 +125,24 @@
                 type="number"
                 step="0.01"
                 min="0"
-                :max="deuda.total"
+                :max="maxDescuento"
                 outlined
                 dense
-                hint="Máximo: lo que debe"
+                :hint="`Máximo permitido: ${money(maxDescuento)} (${PORCENTAJE_MAX_DESCUENTO}% del salario devengado)`"
                 :rules="[
-                  (v) => v <= deuda.total || 'No puede superar la deuda',
+                  (v) => v <= maxDescuento || 'Supera el máximo permitido',
                 ]"
               />
+              <q-banner
+                v-if="deuda.total > 0 && superaTope"
+                dense
+                rounded
+                class="bg-red-1 text-negative"
+              >
+                La suma de las deudas activas ({{ money(deuda.total) }}) supera
+                el {{ PORCENTAJE_MAX_DESCUENTO }}% del salario. Solo se puede
+                descontar hasta {{ money(maxDescuento) }} en esta planilla.
+              </q-banner>
               <q-btn
                 label="Calcular y contabilizar"
                 type="submit"
@@ -249,6 +260,68 @@
       </div>
     </div>
 
+    <!-- Bitácora de deudas -->
+    <q-table
+      class="q-mt-lg"
+      flat
+      bordered
+      dense
+      title="Bitácora de deudas"
+      :rows="deudas"
+      :columns="columnasDeudas"
+      row-key="id_deuda"
+      :rows-per-page-options="[10, 20, 50]"
+      no-data-label="Sin deudas registradas"
+    >
+      <template #top-right>
+        <q-btn-toggle
+          v-model="filtroDeuda"
+          no-caps
+          dense
+          unelevated
+          toggle-color="primary"
+          :options="[
+            { label: 'Activas', value: 'activa' },
+            { label: 'Inactivas', value: 'inactiva' },
+            { label: 'Todas', value: 'todas' },
+          ]"
+        />
+      </template>
+      <template #body-cell-estado="props">
+        <q-td :props="props">
+          <q-badge
+            :color="props.row.estado_deuda === 'activa' ? 'orange-9' : 'grey-6'"
+            :label="props.row.estado_deuda === 'activa' ? 'Activa' : 'Inactiva'"
+          />
+        </q-td>
+      </template>
+      <template #body-cell-acciones="props">
+        <q-td :props="props" auto-width>
+          <q-btn
+            v-if="props.row.documento_url"
+            flat
+            dense
+            round
+            icon="attach_file"
+            @click="abrirDocumento(props.row.documento_url)"
+          >
+            <q-tooltip>Ver documento</q-tooltip>
+          </q-btn>
+          <q-btn
+            v-if="esAdmin && props.row.estado_deuda === 'activa'"
+            flat
+            dense
+            round
+            color="negative"
+            icon="lock"
+            @click="pedirCierre(props.row)"
+          >
+            <q-tooltip>Cerrar deuda</q-tooltip>
+          </q-btn>
+        </q-td>
+      </template>
+    </q-table>
+
     <!-- Historial -->
     <q-table
       class="q-mt-lg"
@@ -327,6 +400,22 @@
             dense
           />
           <q-input
+            v-model="nuevaDeuda.institucion"
+            label="Institución acreedora (banco, cooperativa...)"
+            outlined
+            dense
+          />
+          <q-file
+            v-model="nuevaDeuda.archivo"
+            label="Documento del descuento (PDF o imagen)"
+            accept=".pdf,.jpg,.jpeg,.png"
+            outlined
+            dense
+            clearable
+          >
+            <template #prepend><q-icon name="attach_file" /></template>
+          </q-file>
+          <q-input
             v-model.number="nuevaDeuda.monto"
             label="Monto ($)"
             type="number"
@@ -355,16 +444,48 @@
         </q-card-actions>
       </q-card>
     </q-dialog>
+
+    <!-- Cerrar deuda (solo admin) -->
+    <q-dialog v-model="dlgCierre" persistent>
+      <q-card style="min-width: 350px">
+        <q-card-section class="text-h6">Cerrar deuda</q-card-section>
+        <q-card-section>
+          Se dejará de descontar la deuda de
+          <b>{{ deudaCerrar?.nombre_empleado }}</b> y quedará inactiva en la
+          bitácora.
+          <q-input
+            v-model="motivoCierre"
+            label="Motivo (opcional)"
+            outlined
+            dense
+            class="q-mt-md"
+          />
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat label="Cancelar" no-caps v-close-popup />
+          <q-btn
+            color="negative"
+            label="Cerrar deuda"
+            no-caps
+            :loading="guardando"
+            @click="confirmarCierre"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
   </q-page>
 </template>
 
 <script setup>
-import { ref, onMounted, watch } from "vue";
+import { ref, computed, onMounted, watch } from "vue";
 import { useQuasar } from "quasar";
 import {
   procesarPlanilla,
   listarPlanillas,
   obtenerDeuda,
+  listarDeudas,
+  cerrarDeuda,
+  urlDocumentoDeuda,
 } from "../services/planilla";
 import { esAdmin } from "../services/auth";
 import {
@@ -404,6 +525,35 @@ const form = ref({
 
 const deuda = ref({ items: [], total: 0 });
 
+// Tope legal de descuento (valor de ejercicio; confirmar el real con un abogado)
+const PORCENTAJE_MAX_DESCUENTO = 30;
+
+const devengadoEstimado = computed(
+  () =>
+    (Number(form.value.salarioBase || 0) / 30) * Number(form.value.dias || 0) +
+    Number(form.value.bonos || 0),
+);
+const topeLegal = computed(
+  () => Math.round(devengadoEstimado.value * PORCENTAJE_MAX_DESCUENTO) / 100,
+);
+const maxDescuento = computed(() =>
+  Math.min(deuda.value.total, topeLegal.value),
+);
+const superaTope = computed(() => deuda.value.total > topeLegal.value);
+
+watch([() => form.value.descuentoDeuda, maxDescuento], () => {
+  const max = maxDescuento.value;
+  if (Number(form.value.descuentoDeuda) > max) {
+    form.value.descuentoDeuda = max;
+    if (deuda.value.total > 0) {
+      $q.notify({
+        type: "warning",
+        message: `Máximo permitido: ${money(max)} (${PORCENTAJE_MAX_DESCUENTO}% del salario devengado)`,
+      });
+    }
+  }
+});
+
 let timerDeuda = null;
 watch(
   () => form.value.nombre,
@@ -439,6 +589,8 @@ const nuevoColab = ref({
 const nuevaDeuda = ref({
   nombre: null,
   concepto: "",
+  institucion: "",
+  archivo: null,
   monto: null,
   fecha: hoy(),
 });
@@ -514,10 +666,109 @@ async function guardarDeuda() {
     nuevaDeuda.value = {
       nombre: null,
       concepto: "",
+      institucion: "",
+      archivo: null,
       monto: null,
       fecha: hoy(),
     };
+    await cargarDeudas();
     $q.notify({ type: "positive", message: "Deuda asignada" });
+  } catch (e) {
+    $q.notify({ type: "negative", message: e.message });
+  } finally {
+    guardando.value = false;
+  }
+}
+
+// ---------- Bitácora de deudas ----------
+const deudas = ref([]);
+const filtroDeuda = ref("activa");
+const dlgCierre = ref(false);
+const deudaCerrar = ref(null);
+const motivoCierre = ref("");
+
+const columnasDeudas = [
+  { name: "fecha", label: "Fecha", field: "fecha", align: "left" },
+  {
+    name: "nombre",
+    label: "Colaborador",
+    field: "nombre_empleado",
+    align: "left",
+  },
+  {
+    name: "institucion",
+    label: "Institución",
+    field: (r) => r.institucion || "—",
+    align: "left",
+  },
+  {
+    name: "concepto",
+    label: "Concepto",
+    field: (r) => r.concepto || "—",
+    align: "left",
+  },
+  {
+    name: "monto",
+    label: "Monto",
+    field: (r) => money(r.monto),
+    align: "right",
+  },
+  {
+    name: "abonado",
+    label: "Abonado",
+    field: (r) => money(r.abonado),
+    align: "right",
+  },
+  {
+    name: "saldo",
+    label: "Saldo",
+    field: (r) => money(Number(r.monto) - Number(r.abonado)),
+    align: "right",
+  },
+  { name: "estado", label: "Estado", field: "estado_deuda", align: "center" },
+  {
+    name: "cierre",
+    label: "Cerrada el",
+    field: (r) => r.fecha_cierre || "—",
+    align: "left",
+  },
+  { name: "acciones", label: "", field: "id_deuda", align: "center" },
+];
+
+async function cargarDeudas() {
+  try {
+    deudas.value = await listarDeudas(filtroDeuda.value);
+  } catch (e) {
+    $q.notify({
+      type: "negative",
+      message: "No se pudo cargar la bitácora de deudas: " + e.message,
+    });
+  }
+}
+watch(filtroDeuda, cargarDeudas);
+
+async function abrirDocumento(ruta) {
+  try {
+    window.open(await urlDocumentoDeuda(ruta), "_blank");
+  } catch (e) {
+    $q.notify({ type: "negative", message: e.message });
+  }
+}
+
+function pedirCierre(d) {
+  deudaCerrar.value = d;
+  motivoCierre.value = "";
+  dlgCierre.value = true;
+}
+
+async function confirmarCierre() {
+  guardando.value = true;
+  try {
+    await cerrarDeuda(deudaCerrar.value.id_deuda, motivoCierre.value);
+    dlgCierre.value = false;
+    $q.notify({ type: "positive", message: "Deuda cerrada" });
+    await cargarDeudas();
+    if (form.value.nombre) deuda.value = await obtenerDeuda(form.value.nombre);
   } catch (e) {
     $q.notify({ type: "negative", message: e.message });
   } finally {
@@ -602,6 +853,13 @@ async function cargarHistorial() {
 }
 
 async function procesar() {
+  if (Number(form.value.descuentoDeuda) > maxDescuento.value) {
+    $q.notify({
+      type: "negative",
+      message: `El descuento no puede superar ${money(maxDescuento.value)} (${PORCENTAJE_MAX_DESCUENTO}% del salario)`,
+    });
+    return;
+  }
   loading.value = true;
   try {
     resultado.value = await procesarPlanilla(form.value);
@@ -625,5 +883,6 @@ async function procesar() {
 onMounted(() => {
   cargarHistorial();
   cargarColaboradores();
+  cargarDeudas();
 });
 </script>

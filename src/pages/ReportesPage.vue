@@ -104,34 +104,49 @@
 
       <!-- ESTADO DE RESULTADOS -->
       <q-tab-panel name="resultados" class="q-pa-none q-pt-md">
-        <q-markup-table flat bordered dense>
-          <tbody>
-            <tr v-for="(l, i) in estado.lineas" :key="i" :class="claseLinea(l)">
-              <td class="text-left" :style="estiloLinea(l)">
-                <span v-if="l.codigo" class="text-grey-6 q-mr-sm">{{
-                  l.codigo
-                }}</span>
-                {{ l.texto }}
-              </td>
-              <td class="text-right">
-                {{ l.monto !== undefined ? money(l.monto) : "" }}
-              </td>
-            </tr>
-          </tbody>
-        </q-markup-table>
-        <q-banner
-          dense
-          rounded
-          class="q-mt-md text-white text-subtitle1"
-          :class="estado.utilidad >= 0 ? 'bg-positive' : 'bg-negative'"
-        >
-          {{
-            estado.utilidad >= 0
-              ? "Utilidad del periodo"
-              : "Pérdida del periodo"
-          }}:
-          <b>{{ money(estado.utilidad) }}</b>
-        </q-banner>
+        <div class="row q-col-gutter-md">
+          <div
+            v-for="e in estadosVista"
+            :key="e.titulo"
+            class="col-12 col-md-6"
+          >
+            <div class="text-subtitle1 text-weight-bold q-mb-sm">
+              {{ e.titulo }}
+            </div>
+            <q-markup-table flat bordered dense>
+              <tbody>
+                <tr
+                  v-for="(l, i) in e.datos.lineas"
+                  :key="i"
+                  :class="claseLinea(l)"
+                >
+                  <td class="text-left" :style="estiloLinea(l)">
+                    <span v-if="l.codigo" class="text-grey-6 q-mr-sm">{{
+                      l.codigo
+                    }}</span>
+                    {{ l.texto }}
+                  </td>
+                  <td class="text-right">
+                    {{ l.monto !== undefined ? money(l.monto) : "" }}
+                  </td>
+                </tr>
+              </tbody>
+            </q-markup-table>
+            <q-banner
+              dense
+              rounded
+              class="q-mt-md text-white text-subtitle1"
+              :class="e.datos.utilidad >= 0 ? 'bg-positive' : 'bg-negative'"
+            >
+              {{
+                e.datos.utilidad >= 0
+                  ? "Utilidad del periodo"
+                  : "Pérdida del periodo"
+              }}:
+              <b>{{ money(e.datos.utilidad) }}</b>
+            </q-banner>
+          </div>
+        </div>
       </q-tab-panel>
 
       <!-- BALANCE GENERAL -->
@@ -139,37 +154,48 @@
         <div class="text-caption text-grey-7 q-mb-sm">
           Acumulado al {{ hasta || "la fecha" }}
         </div>
-        <q-markup-table flat bordered dense>
-          <tbody>
-            <tr
-              v-for="(l, i) in balance.lineas"
-              :key="i"
-              :class="claseLinea(l)"
+        <div class="row q-col-gutter-md">
+          <div
+            v-for="b in balancesVista"
+            :key="b.titulo"
+            class="col-12 col-md-6"
+          >
+            <div class="text-subtitle1 text-weight-bold q-mb-sm">
+              {{ b.titulo }}
+            </div>
+            <q-markup-table flat bordered dense>
+              <tbody>
+                <tr
+                  v-for="(l, i) in b.datos.lineas"
+                  :key="i"
+                  :class="claseLinea(l)"
+                >
+                  <td class="text-left" :style="estiloLinea(l)">
+                    <span v-if="l.codigo" class="text-grey-6 q-mr-sm">{{
+                      l.codigo
+                    }}</span>
+                    {{ l.texto }}
+                  </td>
+                  <td class="text-right">
+                    {{ l.monto !== undefined ? money(l.monto) : "" }}
+                  </td>
+                </tr>
+              </tbody>
+            </q-markup-table>
+            <q-banner
+              dense
+              rounded
+              class="q-mt-md text-white"
+              :class="b.datos.cuadra ? 'bg-positive' : 'bg-negative'"
             >
-              <td class="text-left" :style="estiloLinea(l)">
-                <span v-if="l.codigo" class="text-grey-6 q-mr-sm">{{
-                  l.codigo
-                }}</span>
-                {{ l.texto }}
-              </td>
-              <td class="text-right">
-                {{ l.monto !== undefined ? money(l.monto) : "" }}
-              </td>
-            </tr>
-          </tbody>
-        </q-markup-table>
-        <q-banner
-          dense
-          rounded
-          class="q-mt-md text-white"
-          :class="balance.cuadra ? 'bg-positive' : 'bg-negative'"
-        >
-          {{
-            balance.cuadra
-              ? "Activo = Pasivo + Patrimonio"
-              : "El balance NO cuadra"
-          }}
-        </q-banner>
+              {{
+                b.datos.cuadra
+                  ? "Activo = Pasivo + Patrimonio"
+                  : "El balance NO cuadra"
+              }}
+            </q-banner>
+          </div>
+        </div>
       </q-tab-panel>
 
       <!-- BALANZA AJUSTADA -->
@@ -340,6 +366,7 @@ const periodo = ref([]); // desde..hasta (balanza y resultados)
 const acumulado = ref([]); // inicio..hasta (balance general)
 const sinAjustar = ref([]);
 const soloAjustes = ref([]);
+const acumuladoSA = ref([]); // inicio..hasta sin ajustes (balance inicial)
 
 const fmt = (n) =>
   Number(n || 0).toLocaleString("en-US", {
@@ -373,16 +400,18 @@ async function cargar() {
   cargando.value = true;
   try {
     const base = { desde: desde.value || null, hasta: hasta.value || null };
-    const [p, a, sa, aj] = await Promise.all([
+    const [p, a, sa, aj, asa] = await Promise.all([
       obtenerSaldos(base), // ajustada (todo)
       obtenerSaldos({ desde: null, hasta: base.hasta }),
       obtenerSaldos({ ...base, ajustes: "excluir" }), // sin ajustar
       obtenerSaldos({ ...base, ajustes: "solo" }), // solo ajustes
+      obtenerSaldos({ desde: null, hasta: base.hasta, ajustes: "excluir" }), // balance inicial
     ]);
     periodo.value = p;
     acumulado.value = a;
     sinAjustar.value = sa;
     soloAjustes.value = aj;
+    acumuladoSA.value = asa;
   } catch (e) {
     $q.notify({
       type: "negative",
@@ -503,8 +532,7 @@ function seccion(datos, grupo, titulo, natGrupo) {
   ];
 }
 
-const estado = computed(() => {
-  const d = periodo.value;
+function armarEstado(d) {
   const ingresos = tot(d, "5");
   const costos = tot(d, "4");
   return {
@@ -516,10 +544,9 @@ const estado = computed(() => {
     ],
     utilidad: ingresos - costos,
   };
-});
+}
 
-const balance = computed(() => {
-  const d = acumulado.value;
+function armarBalance(d) {
   const activo = tot(d, "1");
   const pasivo = tot(d, "2");
   const patrimonio = tot(d, "3");
@@ -551,7 +578,29 @@ const balance = computed(() => {
     ],
     cuadra: cent(activo) === cent(pasivoPatrimonio),
   };
-});
+}
+
+const estadosVista = computed(() => [
+  {
+    titulo: "Estado de resultados inicial",
+    datos: armarEstado(sinAjustar.value),
+  },
+  {
+    titulo: "Estado de resultados final",
+    datos: armarEstado(periodo.value),
+  },
+]);
+
+const balancesVista = computed(() => [
+  {
+    titulo: "Balance general inicial",
+    datos: armarBalance(acumuladoSA.value),
+  },
+  {
+    titulo: "Balance general final",
+    datos: armarBalance(acumulado.value),
+  },
+]);
 
 function claseLinea(l) {
   if (l.tipo === "titulo") return "bg-grey-3 text-weight-bold";
@@ -566,85 +615,84 @@ function estiloLinea(l) {
 }
 
 // ---------- Libro mayor ----------
-const cuentaSel = ref(null)
-const movimientos = ref([])
-const saldoInicial = ref(0)
-const filtroCuenta = ref('')
+const cuentaSel = ref(null);
+const movimientos = ref([]);
+const saldoInicial = ref(0);
+const filtroCuenta = ref("");
 
 const opcionesCuentas = computed(() =>
   acumulado.value
-    .filter(r => !r.es_titulo)
-    .map(r => ({
+    .filter((r) => !r.es_titulo)
+    .map((r) => ({
       label: `${r.codigo} - ${r.nombre}`,
       value: r.id_cuenta,
-      naturaleza: r.naturaleza
-    }))
-)
+      naturaleza: r.naturaleza,
+    })),
+);
 
 const opcionesFiltradas = computed(() => {
-  const q = filtroCuenta.value.toLowerCase()
-  return opcionesCuentas.value.filter(o => o.label.toLowerCase().includes(q))
-})
+  const q = filtroCuenta.value.toLowerCase();
+  return opcionesCuentas.value.filter((o) => o.label.toLowerCase().includes(q));
+});
 
 function filtrarCuentas(val, update) {
   update(() => {
-    filtroCuenta.value = val
-  })
+    filtroCuenta.value = val;
+  });
 }
 
 function diaAnterior(fecha) {
-  const d = new Date(fecha + 'T00:00:00')
-  d.setDate(d.getDate() - 1)
-  return d.toLocaleDateString('en-CA')
+  const d = new Date(fecha + "T00:00:00");
+  d.setDate(d.getDate() - 1);
+  return d.toLocaleDateString("en-CA");
 }
 
 async function cargarMayor() {
-  if (!cuentaSel.value) return
-  const { value: idCuenta, naturaleza } = cuentaSel.value
+  if (!cuentaSel.value) return;
+  const { value: idCuenta, naturaleza } = cuentaSel.value;
   try {
     movimientos.value = await obtenerMovimientos({
       idCuenta,
       desde: desde.value || null,
-      hasta: hasta.value || null
-    })
+      hasta: hasta.value || null,
+    });
     // Saldo inicial = lo acumulado hasta el día anterior a "desde"
     if (desde.value) {
       const previos = await obtenerSaldos({
         desde: null,
-        hasta: diaAnterior(desde.value)
-      })
-      const f = previos.find(r => r.id_cuenta === idCuenta)
+        hasta: diaAnterior(desde.value),
+      });
+      const f = previos.find((r) => r.id_cuenta === idCuenta);
       saldoInicial.value = !f
         ? 0
-        : naturaleza === 'Deudor'
+        : naturaleza === "Deudor"
           ? f.debe - f.haber
-          : f.haber - f.debe
+          : f.haber - f.debe;
     } else {
-      saldoInicial.value = 0
+      saldoInicial.value = 0;
     }
   } catch (e) {
     $q.notify({
-      type: 'negative',
-      message: 'No se pudo cargar el mayor: ' + e.message
-    })
+      type: "negative",
+      message: "No se pudo cargar el mayor: " + e.message,
+    });
   }
 }
 
-watch(cuentaSel, cargarMayor)
-watch([desde, hasta], cargarMayor)
+watch(cuentaSel, cargarMayor);
+watch([desde, hasta], cargarMayor);
 
 const mayor = computed(() => {
-  const nat = cuentaSel.value?.naturaleza
-  let saldo = saldoInicial.value
-  let totDebe = 0
-  let totHaber = 0
-  const filas = movimientos.value.map(m => {
-    totDebe += m.debe
-    totHaber += m.haber
-    saldo += nat === 'Deudor' ? m.debe - m.haber : m.haber - m.debe
-    return { ...m, saldo }
-  })
-  return { filas, totDebe, totHaber, saldoFinal: saldo }
-})
-
+  const nat = cuentaSel.value?.naturaleza;
+  let saldo = saldoInicial.value;
+  let totDebe = 0;
+  let totHaber = 0;
+  const filas = movimientos.value.map((m) => {
+    totDebe += m.debe;
+    totHaber += m.haber;
+    saldo += nat === "Deudor" ? m.debe - m.haber : m.haber - m.debe;
+    return { ...m, saldo };
+  });
+  return { filas, totDebe, totHaber, saldoFinal: saldo };
+});
 </script>
