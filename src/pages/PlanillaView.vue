@@ -290,8 +290,20 @@
       <template #body-cell-estado="props">
         <q-td :props="props">
           <q-badge
-            :color="props.row.estado_deuda === 'activa' ? 'orange-9' : 'grey-6'"
-            :label="props.row.estado_deuda === 'activa' ? 'Activa' : 'Inactiva'"
+            :color="
+              props.row.estado === 'anulada'
+                ? 'negative'
+                : props.row.estado_deuda === 'activa'
+                  ? 'orange-9'
+                  : 'grey-6'
+            "
+            :label="
+              props.row.estado === 'anulada'
+                ? 'Anulada'
+                : props.row.estado_deuda === 'activa'
+                  ? 'Activa'
+                  : 'Inactiva'
+            "
           />
         </q-td>
       </template>
@@ -314,9 +326,24 @@
             round
             color="negative"
             icon="lock"
-            @click="pedirCierre(props.row)"
+            @click="pedirCierre(props.row, 'cerrar')"
           >
-            <q-tooltip>Cerrar deuda</q-tooltip>
+            <q-tooltip>Cerrar deuda (dejar de descontar)</q-tooltip>
+          </q-btn>
+          <q-btn
+            v-if="
+              esAdmin &&
+              props.row.estado_deuda === 'activa' &&
+              Number(props.row.abonado) === 0
+            "
+            flat
+            dense
+            round
+            color="negative"
+            icon="cancel"
+            @click="pedirCierre(props.row, 'anular')"
+          >
+            <q-tooltip>Anular deuda (registrada por error)</q-tooltip>
           </q-btn>
         </q-td>
       </template>
@@ -445,17 +472,32 @@
       </q-card>
     </q-dialog>
 
-    <!-- Cerrar deuda (solo admin) -->
+    <!-- Cerrar / anular deuda (solo admin) -->
     <q-dialog v-model="dlgCierre" persistent>
       <q-card style="min-width: 350px">
-        <q-card-section class="text-h6">Cerrar deuda</q-card-section>
+        <q-card-section class="text-h6">
+          {{ modoCierre === "anular" ? "Anular deuda" : "Cerrar deuda" }}
+        </q-card-section>
         <q-card-section>
-          Se dejará de descontar la deuda de
-          <b>{{ deudaCerrar?.nombre_empleado }}</b> y quedará inactiva en la
-          bitácora.
+          <template v-if="modoCierre === 'anular'">
+            Se anulará la deuda de
+            <b>{{ deudaCerrar?.nombre_empleado }}</b> por
+            <b>{{ money(deudaCerrar?.monto) }}</b> y se registrará un asiento
+            contable que revierte el original. Úsalo solo si se registró por
+            error.
+          </template>
+          <template v-else>
+            Se dejará de descontar la deuda de
+            <b>{{ deudaCerrar?.nombre_empleado }}</b> y quedará inactiva en la
+            bitácora. No genera asiento contable.
+          </template>
           <q-input
             v-model="motivoCierre"
-            label="Motivo (opcional)"
+            :label="
+              modoCierre === 'anular'
+                ? 'Motivo (obligatorio)'
+                : 'Motivo (opcional)'
+            "
             outlined
             dense
             class="q-mt-md"
@@ -465,7 +507,7 @@
           <q-btn flat label="Cancelar" no-caps v-close-popup />
           <q-btn
             color="negative"
-            label="Cerrar deuda"
+            :label="modoCierre === 'anular' ? 'Anular deuda' : 'Cerrar deuda'"
             no-caps
             :loading="guardando"
             @click="confirmarCierre"
@@ -485,6 +527,7 @@ import {
   obtenerDeuda,
   listarDeudas,
   cerrarDeuda,
+  anularDeuda,
   urlDocumentoDeuda,
 } from "../services/planilla";
 import { esAdmin } from "../services/auth";
@@ -686,6 +729,7 @@ const filtroDeuda = ref("activa");
 const dlgCierre = ref(false);
 const deudaCerrar = ref(null);
 const motivoCierre = ref("");
+const modoCierre = ref("cerrar");
 
 const columnasDeudas = [
   { name: "fecha", label: "Fecha", field: "fecha", align: "left" },
@@ -755,18 +799,34 @@ async function abrirDocumento(ruta) {
   }
 }
 
-function pedirCierre(d) {
+function pedirCierre(d, modo = "cerrar") {
   deudaCerrar.value = d;
+  modoCierre.value = modo;
   motivoCierre.value = "";
   dlgCierre.value = true;
 }
 
 async function confirmarCierre() {
+  const anular = modoCierre.value === "anular";
+  if (anular && !motivoCierre.value?.trim()) {
+    $q.notify({
+      type: "warning",
+      message: "Indique el motivo de la anulación",
+    });
+    return;
+  }
   guardando.value = true;
   try {
-    await cerrarDeuda(deudaCerrar.value.id_deuda, motivoCierre.value);
+    if (anular) {
+      await anularDeuda(deudaCerrar.value.id_deuda, motivoCierre.value.trim());
+    } else {
+      await cerrarDeuda(deudaCerrar.value.id_deuda, motivoCierre.value);
+    }
     dlgCierre.value = false;
-    $q.notify({ type: "positive", message: "Deuda cerrada" });
+    $q.notify({
+      type: "positive",
+      message: anular ? "Deuda anulada" : "Deuda cerrada",
+    });
     await cargarDeudas();
     if (form.value.nombre) deuda.value = await obtenerDeuda(form.value.nombre);
   } catch (e) {

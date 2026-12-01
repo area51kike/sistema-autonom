@@ -43,7 +43,7 @@
       <q-tab name="balanza" label="Balanza de comprobación" no-caps />
       <q-tab name="resultados" label="Estado de resultados" no-caps />
       <q-tab name="balance" label="Balance general" no-caps />
-      <q-tab name="ajustada" label="Balanza ajustada" no-caps />
+      <q-tab name="ajustada" label="Hoja de trabajo" no-caps />
       <q-tab name="mayor" label="Libro mayor" no-caps />
     </q-tabs>
     <q-separator />
@@ -198,81 +198,125 @@
         </div>
       </q-tab-panel>
 
-      <!-- BALANZA AJUSTADA -->
-      <!-- BALANZA AJUSTADA -->
+      <!-- HOJA DE TRABAJO -->
       <q-tab-panel name="ajustada" class="q-pa-none q-pt-md">
-        <q-markup-table flat bordered dense>
-          <thead>
-            <tr>
-              <th rowspan="2" class="text-left">Código</th>
-              <th rowspan="2" class="text-left">Cuenta</th>
-              <th colspan="2" class="text-center">Sin ajustar</th>
-              <th colspan="2" class="text-center">Ajustes</th>
-              <th colspan="2" class="text-center">Ajustada</th>
-            </tr>
-            <tr>
-              <th class="text-right">Debe</th>
-              <th class="text-right">Haber</th>
-              <th class="text-right">Debe</th>
-              <th class="text-right">Haber</th>
-              <th class="text-right">Debe</th>
-              <th class="text-right">Haber</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="r in hoja"
-              :key="r.id_cuenta"
-              :class="{ 'bg-orange-1': saldoContrario(r) }"
-            >
-              <td class="text-left">{{ r.codigo }}</td>
-              <td class="text-left">
-                {{ r.nombre }}
-                <q-icon
-                  v-if="saldoContrario(r)"
-                  name="warning"
-                  color="warning"
-                  size="xs"
-                >
-                  <q-tooltip>Saldo contrario a su naturaleza</q-tooltip>
-                </q-icon>
-              </td>
-              <td class="text-right">{{ deudor(r.netoSA) }}</td>
-              <td class="text-right">{{ acreedor(r.netoSA) }}</td>
-              <td class="text-right">{{ r.ajDebe ? fmt(r.ajDebe) : "" }}</td>
-              <td class="text-right">{{ r.ajHaber ? fmt(r.ajHaber) : "" }}</td>
-              <td class="text-right">{{ deudor(r.neto) }}</td>
-              <td class="text-right">{{ acreedor(r.neto) }}</td>
-            </tr>
-            <tr v-if="!hoja.length">
-              <td colspan="8" class="text-center text-grey-6">
-                Sin movimientos en el periodo
-              </td>
-            </tr>
-          </tbody>
-          <tfoot>
-            <tr class="text-weight-bold bg-grey-2">
-              <td colspan="2" class="text-right">TOTALES</td>
-              <td class="text-right">{{ fmt(totHoja.saD) }}</td>
-              <td class="text-right">{{ fmt(totHoja.saH) }}</td>
-              <td class="text-right">{{ fmt(totHoja.ajD) }}</td>
-              <td class="text-right">{{ fmt(totHoja.ajH) }}</td>
-              <td class="text-right">{{ fmt(totHoja.adD) }}</td>
-              <td class="text-right">{{ fmt(totHoja.adH) }}</td>
-            </tr>
-          </tfoot>
-        </q-markup-table>
+        <div class="hoja-scroll">
+          <table class="hoja">
+            <thead>
+              <tr>
+                <th colspan="12" class="hoja-titulo">HOJA DE TRABAJO</th>
+              </tr>
+              <tr>
+                <th rowspan="2" class="g-cuenta c-folio">Nº</th>
+                <th rowspan="2" class="g-cuenta c-cuenta">Cuenta</th>
+                <th colspan="2" class="g-bc">Balanza de comprobación</th>
+                <th colspan="2" class="g-aj">Ajuste</th>
+                <th colspan="2" class="g-ba">Balance ajustado</th>
+                <th colspan="2" class="g-er">Estado de resultado</th>
+                <th colspan="2" class="g-bg">Balance general</th>
+              </tr>
+              <tr>
+                <th class="s-bc">Deudor</th>
+                <th class="s-bc">Acreedor</th>
+                <th class="s-aj">Debe</th>
+                <th class="s-aj">Haber</th>
+                <th class="s-ba">Deudor</th>
+                <th class="s-ba">Acreedor</th>
+                <th class="s-er">Deudor</th>
+                <th class="s-er">Acreedor</th>
+                <th class="s-bg">Deudor</th>
+                <th class="s-bg">Acreedor</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="f in hojaTrabajo.filas"
+                :key="f.id"
+                :class="{ 'fila-contraria': f.contrario }"
+              >
+                <td class="num c-folio">{{ f.folio }}</td>
+                <td class="txt c-cuenta">
+                  {{ f.nombre }}
+                  <q-icon
+                    v-if="f.contrario"
+                    name="warning"
+                    color="warning"
+                    size="xs"
+                  >
+                    <q-tooltip>Saldo contrario a su naturaleza</q-tooltip>
+                  </q-icon>
+                </td>
+                <td class="num sep">{{ cel(f.saD) }}</td>
+                <td class="num">{{ cel(f.saH) }}</td>
+                <td class="num sep">{{ cel(f.ajD) }}</td>
+                <td class="num">{{ cel(f.ajH) }}</td>
+                <td class="num sep">{{ cel(f.adD) }}</td>
+                <td class="num">{{ cel(f.adH) }}</td>
+                <td class="num sep">{{ cel(f.erD) }}</td>
+                <td class="num">{{ cel(f.erH) }}</td>
+                <td class="num sep">{{ cel(f.bgD) }}</td>
+                <td class="num">{{ cel(f.bgH) }}</td>
+              </tr>
+              <tr v-if="hojaTrabajo.utilidad !== 0" class="fila-utilidad">
+                <td class="num c-folio">{{ hojaTrabajo.filas.length + 1 }}</td>
+                <td class="txt c-cuenta">
+                  {{
+                    hojaTrabajo.utilidad > 0
+                      ? "Utilidad por aplicar"
+                      : "Pérdida por aplicar"
+                  }}
+                </td>
+                <td class="num sep"></td>
+                <td class="num"></td>
+                <td class="num sep"></td>
+                <td class="num"></td>
+                <td class="num sep"></td>
+                <td class="num"></td>
+                <td class="num sep">{{ cel(hojaTrabajo.cierre.erD) }}</td>
+                <td class="num">{{ cel(hojaTrabajo.cierre.erH) }}</td>
+                <td class="num sep">{{ cel(hojaTrabajo.cierre.bgD) }}</td>
+                <td class="num">{{ cel(hojaTrabajo.cierre.bgH) }}</td>
+              </tr>
+              <tr v-if="!hojaTrabajo.filas.length">
+                <td colspan="12" class="text-center text-grey-6 q-pa-md">
+                  Sin movimientos en el periodo
+                </td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr class="hoja-total">
+                <td class="c-folio"></td>
+                <td class="txt c-cuenta">Totales</td>
+                <td class="num sep">{{ cel(hojaTrabajo.tot.saD) }}</td>
+                <td class="num">{{ cel(hojaTrabajo.tot.saH) }}</td>
+                <td class="num sep">{{ cel(hojaTrabajo.tot.ajD) }}</td>
+                <td class="num">{{ cel(hojaTrabajo.tot.ajH) }}</td>
+                <td class="num sep">{{ cel(hojaTrabajo.tot.adD) }}</td>
+                <td class="num">{{ cel(hojaTrabajo.tot.adH) }}</td>
+                <td class="num sep">{{ cel(hojaTrabajo.tot.erD) }}</td>
+                <td class="num">{{ cel(hojaTrabajo.tot.erH) }}</td>
+                <td class="num sep">{{ cel(hojaTrabajo.tot.bgD) }}</td>
+                <td class="num">{{ cel(hojaTrabajo.tot.bgH) }}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
 
         <q-banner
           dense
           rounded
           class="q-mt-md text-white"
-          :class="hojaCuadra ? 'bg-positive' : 'bg-negative'"
+          :class="hojaTrabajo.cuadra ? 'bg-positive' : 'bg-negative'"
         >
           {{
-            hojaCuadra ? "La balanza ajustada cuadra" : "La balanza NO cuadra"
+            hojaTrabajo.cuadra
+              ? "La hoja de trabajo cuadra en todas sus columnas"
+              : "La hoja de trabajo NO cuadra"
           }}
-          <div v-if="!hojaCuadra && pistaDescuadre" class="text-caption">
+          <div
+            v-if="!hojaTrabajo.cuadra && pistaDescuadre"
+            class="text-caption"
+          >
             {{ pistaDescuadre }}
           </div>
         </q-banner>
@@ -510,6 +554,73 @@ const pistaDescuadre = computed(() => {
 
 const cuentasContrarias = computed(() => hoja.value.filter(saldoContrario));
 
+// ---------- Hoja de trabajo ----------
+const cel = (n) => (n ? "$" + fmt(n) : "");
+// Grupos 4 (costos y gastos) y 5 (ingresos) van al estado de resultado
+const esResultado = (cod) => ["4", "5"].includes(String(cod).split(".")[0]);
+
+const hojaTrabajo = computed(() => {
+  const filas = hoja.value.map((r, i) => {
+    const sa = r.netoSA;
+    const ad = r.neto;
+    const res = esResultado(r.codigo);
+    return {
+      id: r.id_cuenta,
+      folio: i + 1,
+      nombre: r.nombre,
+      saD: sa > 0 ? sa : 0,
+      saH: sa < 0 ? -sa : 0,
+      ajD: r.ajDebe,
+      ajH: r.ajHaber,
+      adD: ad > 0 ? ad : 0,
+      adH: ad < 0 ? -ad : 0,
+      erD: res && ad > 0 ? ad : 0,
+      erH: res && ad < 0 ? -ad : 0,
+      bgD: !res && ad > 0 ? ad : 0,
+      bgH: !res && ad < 0 ? -ad : 0,
+      contrario: saldoContrario(r),
+    };
+  });
+
+  const suma = (k) => filas.reduce((t, f) => t + f[k], 0);
+  // utilidad > 0: ingresos (acreedor) superan costos (deudor)
+  const utilidad = suma("erH") - suma("erD");
+  const cierre = {
+    erD: utilidad > 0 ? utilidad : 0,
+    erH: utilidad < 0 ? -utilidad : 0,
+    bgD: utilidad < 0 ? -utilidad : 0,
+    bgH: utilidad > 0 ? utilidad : 0,
+  };
+  const tot = {};
+  for (const k of [
+    "saD",
+    "saH",
+    "ajD",
+    "ajH",
+    "adD",
+    "adH",
+    "erD",
+    "erH",
+    "bgD",
+    "bgH",
+  ]) {
+    tot[k] = suma(k) + (cierre[k] || 0);
+  }
+  const par = (a, b) => cent(tot[a]) === cent(tot[b]);
+  return {
+    filas,
+    utilidad,
+    cierre,
+    tot,
+    cuadra:
+      par("saD", "saH") &&
+      par("ajD", "ajH") &&
+      par("adD", "adH") &&
+      par("erD", "erH") &&
+      par("bgD", "bgH"),
+  };
+});
+
 // ---------- Secciones de estados financieros ----------
 // Las cuentas con naturaleza contraria al grupo (depreciación, devoluciones...) restan.
 function seccion(datos, grupo, titulo, natGrupo) {
@@ -582,22 +693,22 @@ function armarBalance(d) {
 
 const estadosVista = computed(() => [
   {
-    titulo: "Estado de resultados inicial",
+    titulo: "Estado de resultados inicial (sin ajustes)",
     datos: armarEstado(sinAjustar.value),
   },
   {
-    titulo: "Estado de resultados final",
+    titulo: "Estado de resultados final (con ajustes)",
     datos: armarEstado(periodo.value),
   },
 ]);
 
 const balancesVista = computed(() => [
   {
-    titulo: "Balance general inicial",
+    titulo: "Balance general inicial (sin ajustes)",
     datos: armarBalance(acumuladoSA.value),
   },
   {
-    titulo: "Balance general final",
+    titulo: "Balance general final (balanza ajustada)",
     datos: armarBalance(acumulado.value),
   },
 ]);
@@ -696,3 +807,123 @@ const mayor = computed(() => {
   return { filas, totDebe, totHaber, saldoFinal: saldo };
 });
 </script>
+
+<style scoped>
+/* Hoja de trabajo: tonos de amarillo del tema de la app */
+.hoja-scroll {
+  overflow-x: auto;
+}
+.hoja {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 1150px;
+  font-size: 13px;
+  color: var(--q-dark, #1d1d1d);
+  background: #fff;
+}
+.hoja th,
+.hoja td {
+  padding: 4px 8px;
+}
+.hoja tbody td {
+  border-bottom: 1px solid #e0e0e0;
+}
+.hoja .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.hoja .txt {
+  text-align: left;
+}
+.hoja .sep {
+  border-left: 1px solid #bdbdbd;
+}
+.hoja .c-folio {
+  width: 56px;
+  text-align: right;
+}
+.hoja .c-cuenta {
+  min-width: 260px;
+  text-align: left;
+}
+
+/* Encabezados: escala de amarillos (del ámbar oscuro al amarillo claro) */
+.hoja-titulo {
+  background: var(--q-dark, #1d1d1d);
+  color: #fff;
+  font-size: 22px;
+  font-weight: 700;
+  text-align: left;
+  padding: 8px 14px !important;
+  letter-spacing: 0.5px;
+}
+.hoja thead th {
+  color: var(--q-dark, #1d1d1d);
+  text-align: center;
+  font-weight: 700;
+  border-left: 1px solid rgba(255, 255, 255, 0.7);
+}
+.hoja thead .g-cuenta {
+  background: #424242;
+  color: #fff;
+}
+.g-bc {
+  background: #f57f17;
+}
+.g-aj {
+  background: var(--q-primary, #f9a825);
+}
+.g-ba {
+  background: #fbc02d;
+}
+.g-er {
+  background: #ffca28;
+}
+.g-bg {
+  background: #ffd54f;
+}
+
+/* Subencabezados: el mismo amarillo, un poco más oscuro */
+.s-bc {
+  background: color-mix(in srgb, #f57f17 88%, #000);
+}
+.s-aj {
+  background: color-mix(in srgb, #f9a825 88%, #000);
+}
+.s-ba {
+  background: color-mix(in srgb, #fbc02d 88%, #000);
+}
+.s-er {
+  background: color-mix(in srgb, #ffca28 88%, #000);
+}
+.s-bg {
+  background: color-mix(in srgb, #ffd54f 88%, #000);
+}
+.hoja thead .s-bc,
+.hoja thead .s-aj,
+.hoja thead .s-ba,
+.hoja thead .s-er,
+.hoja thead .s-bg {
+  text-align: right;
+  font-weight: 600;
+}
+
+.fila-contraria .c-cuenta {
+  color: var(--q-negative, #ca0b21);
+  font-weight: 600;
+}
+.fila-utilidad td {
+  font-weight: 700;
+  border-top: 2px solid var(--q-dark, #1d1d1d);
+}
+.hoja-total td {
+  background: var(--q-dark, #1d1d1d);
+  color: #fff;
+  font-weight: 700;
+  padding: 6px 8px;
+}
+.hoja-total .sep {
+  border-left-color: #616161;
+}
+</style>

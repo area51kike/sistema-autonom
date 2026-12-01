@@ -67,6 +67,14 @@ export async function cerrarDeuda(idDeuda, motivo = null) {
   if (error) throw error
 }
 
+export async function anularDeuda(idDeuda, motivo) {
+  const { error } = await supabase.rpc('anular_deuda', {
+    p_id: idDeuda,
+    p_motivo: motivo
+  })
+  if (error) throw error
+}
+
 export async function urlDocumentoDeuda(ruta) {
   const { data, error } = await supabase.storage
     .from('documentos-deudas')
